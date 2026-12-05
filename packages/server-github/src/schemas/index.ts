@@ -507,6 +507,27 @@ export const RunRerunResultSchema = z.object({
 
 export type RunRerunResult = z.infer<typeof RunRerunResultSchema>;
 
+/** Zod schema for structured run-download output (gh run download). */
+export const RunDownloadResultSchema = z.object({
+  runId: z.number(),
+  status: z.enum(["downloaded", "error"]),
+  /** Absolute destination directory passed to gh (-D). */
+  dir: z.string(),
+  /** One entry per downloaded artifact, with its directory, file count and total bytes. */
+  artifacts: z.array(
+    z.object({
+      name: z.string(),
+      dir: z.string(),
+      fileCount: z.number(),
+      totalBytes: z.number(),
+    }),
+  ),
+  errorType: z.enum(["expired", "not-found", "no-artifacts", "unknown"]).optional(),
+  errorMessage: z.string().optional(),
+});
+
+export type RunDownloadResult = z.infer<typeof RunDownloadResultSchema>;
+
 // ── Release schemas ─────────────────────────────────────────────────
 
 /** Zod schema for structured release-create output. */

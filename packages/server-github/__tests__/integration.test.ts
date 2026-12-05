@@ -27,7 +27,7 @@ describe("@paretools/github integration", () => {
     await transport.close();
   }, 30_000);
 
-  it("lists all 36 tools", async () => {
+  it("lists all 37 tools", async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
     expect(names).toEqual([
@@ -58,6 +58,7 @@ describe("@paretools/github integration", () => {
       "release-list",
       "repo-clone",
       "repo-view",
+      "run-download",
       "run-list",
       "run-rerun",
       "run-view",

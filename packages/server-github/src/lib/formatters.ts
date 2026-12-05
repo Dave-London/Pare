@@ -18,6 +18,7 @@ import type {
   RunViewResult,
   RunListResult,
   RunRerunResult,
+  RunDownloadResult,
   ReleaseCreateResult,
   GistCreateResult,
   ReleaseListResult,
@@ -606,6 +607,20 @@ export function formatRunRerun(data: RunRerunResult): string {
   const attemptPart = data.attempt !== undefined ? `, attempt #${data.attempt}` : "";
   const newUrlPart = data.newRunUrl ? ` → ${data.newRunUrl}` : "";
   return `Rerun requested for run #${data.runId} (${mode})${attemptPart}${urlPart}${newUrlPart}`;
+}
+
+/** Formats structured run-download data into human-readable text. */
+export function formatRunDownload(data: RunDownloadResult): string {
+  if (data.status === "error") {
+    return `Download failed for run #${data.runId} (${data.errorType ?? "unknown"}): ${data.errorMessage ?? ""}`.trimEnd();
+  }
+  const lines = data.artifacts.map(
+    (a) => `  ${a.name}: ${a.fileCount} file(s), ${a.totalBytes} bytes → ${a.dir}`,
+  );
+  return [
+    `Downloaded ${data.artifacts.length} artifact(s) from run #${data.runId} to ${data.dir}`,
+    ...lines,
+  ].join("\n");
 }
 
 // ── Gist ────────────────────────────────────────────────────────────
