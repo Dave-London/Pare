@@ -26,6 +26,7 @@ import { registerIssueUpdateTool } from "./issue-update.js";
 import { registerRunViewTool } from "./run-view.js";
 import { registerRunListTool } from "./run-list.js";
 import { registerRunRerunTool } from "./run-rerun.js";
+import { registerRunDownloadTool } from "./run-download.js";
 import { registerApiTool } from "./api.js";
 import { registerReleaseCreateTool } from "./release-create.js";
 import { registerGistCreateTool } from "./gist-create.js";
@@ -173,6 +174,12 @@ const TOOL_DEFS: Array<{
     description:
       "Re-runs a workflow run by ID. Optionally re-runs only failed jobs or a specific job. Returns structured result with run ID, status, and URL.",
     register: registerRunRerunTool,
+  },
+  {
+    name: "run-download",
+    description:
+      "Downloads artifacts from a workflow run (gh run download). Returns structured data with the destination directory and, per artifact, its directory, file count and total bytes.",
+    register: registerRunDownloadTool,
   },
   {
     name: "release-create",
