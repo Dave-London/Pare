@@ -57,7 +57,7 @@
     "lint": "eslint src/"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@paretools/shared": "workspace:*",
     "zod": "^4.6.7"
   },
