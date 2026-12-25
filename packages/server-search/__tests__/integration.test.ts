@@ -144,4 +144,19 @@ describe("@paretools/search integration", () => {
       }
     });
   });
+
+  it.each([
+    ["search", { pattern: "alpha", type: "not-a-type" }],
+    ["count", { pattern: "alpha", type: "not-a-type" }],
+    ["find", { pattern: "alpha", size: "not-a-size" }],
+  ])("%s: reports a failed command instead of no matches", async (name, args) => {
+    const result = await client.callTool(
+      { name, arguments: { ...args, path: resolve(__dirname, "../src") } },
+      undefined,
+      { timeout: CALL_TIMEOUT },
+    );
+
+    // Also true when rg/fd isn't installed: the call fails with an install hint.
+    expect(result.isError).toBe(true);
+  });
 });
