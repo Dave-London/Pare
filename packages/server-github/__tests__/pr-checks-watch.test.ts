@@ -175,6 +175,10 @@ describe("watchPrChecks (#844 — watch via internal polling)", () => {
 
 type ToolHandler = (
   input: Record<string, unknown>,
+  extra?: {
+    _meta: { progressToken?: string | number };
+    sendNotification: ReturnType<typeof vi.fn>;
+  },
 ) => Promise<{ structuredContent: Record<string, unknown> }>;
 
 class FakeServer {
@@ -188,6 +192,48 @@ describe("pr-checks tool handler — watch path", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+
+  it.each([0, "watch-12", undefined])(
+    "reports pending polls only for progress token %s",
+    async (progressToken) => {
+      vi.useFakeTimers();
+      try {
+        const pending = {
+          stdout: checksJson([{ name: "lint", state: "PENDING", bucket: "pending" }]),
+          stderr: "",
+          exitCode: 8,
+        };
+        vi.mocked(ghCmd)
+          .mockReset()
+          .mockResolvedValueOnce(pending)
+          .mockResolvedValueOnce(pending)
+          .mockResolvedValueOnce(pending);
+        const server = new FakeServer();
+        registerPrChecksTool(server as never);
+        const sendNotification = vi.fn().mockResolvedValue(undefined);
+        const result = server.tools
+          .get("pr-checks")!
+          .handler(
+            { number: "12", watch: true, interval: 5, watchTimeout: 10 },
+            { _meta: { progressToken }, sendNotification },
+          );
+
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect((await result).structuredContent.conclusion).toBe("timed_out");
+        if (progressToken === undefined) {
+          expect(sendNotification).not.toHaveBeenCalled();
+        } else {
+          expect(sendNotification.mock.calls).toEqual(
+            [1, 2].map((progress) => [
+              { method: "notifications/progress", params: { progressToken, progress } },
+            ]),
+          );
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("never passes --watch to gh (gh rejects --watch + --json)", async () => {
     vi.mocked(ghCmd).mockResolvedValueOnce({
