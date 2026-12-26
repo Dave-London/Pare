@@ -1,8 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertNodeFrameworkAvailable } from "../src/lib/binary-check.js";
+
+vi.mock("node:fs", { spy: true });
 
 describe("assertNodeFrameworkAvailable", () => {
   let tmp: string;
@@ -12,21 +14,31 @@ describe("assertNodeFrameworkAvailable", () => {
   });
 
   afterEach(() => {
+    vi.mocked(existsSync).mockReset();
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  it("throws a typed error when the framework binary is missing (vitest)", () => {
-    expect(() => assertNodeFrameworkAvailable(tmp, "vitest")).toThrowError(
-      /vitest binary not found at .*node_modules.*\.bin.*vitest.*— try running "pnpm install"/,
-    );
-  });
+  describe("without a local binary", () => {
+    beforeEach(() => {
+      // TMPDIR can sit under a workspace with the runner hoisted above it.
+      vi.mocked(existsSync).mockReturnValue(false);
+    });
 
-  it("throws for jest when missing", () => {
-    expect(() => assertNodeFrameworkAvailable(tmp, "jest")).toThrowError(/jest binary not found/);
-  });
+    it("throws a typed error when the framework binary is missing (vitest)", () => {
+      expect(() => assertNodeFrameworkAvailable(tmp, "vitest")).toThrowError(
+        /vitest binary not found at .*node_modules.*\.bin.*vitest.*— try running "pnpm install"/,
+      );
+    });
 
-  it("throws for mocha when missing", () => {
-    expect(() => assertNodeFrameworkAvailable(tmp, "mocha")).toThrowError(/mocha binary not found/);
+    it("throws for jest when missing", () => {
+      expect(() => assertNodeFrameworkAvailable(tmp, "jest")).toThrowError(/jest binary not found/);
+    });
+
+    it("throws for mocha when missing", () => {
+      expect(() => assertNodeFrameworkAvailable(tmp, "mocha")).toThrowError(
+        /mocha binary not found/,
+      );
+    });
   });
 
   it("never throws for pytest (lives outside node_modules)", () => {
