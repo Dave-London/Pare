@@ -143,6 +143,8 @@ function defaultSleep(ms: number): Promise<void> {
 export interface WatchOptions {
   intervalMs: number;
   timeoutMs: number;
+  /** Notify a watching MCP client before waiting for the next poll. */
+  onProgress?: (pollCount: number) => Promise<void>;
   /** Replaceable for tests. Defaults to `setTimeout`. */
   sleep?: (ms: number) => Promise<void>;
   /** Replaceable for tests. Defaults to `Date.now`. */
@@ -256,6 +258,7 @@ export async function watchPrChecks(
       return finish(true, [...pendingCheckNames(lastData), ...lastPendingRuns]);
     }
 
+    await opts.onProgress?.(pollCount);
     await sleep(opts.intervalMs);
   }
 }
@@ -313,7 +316,7 @@ export function registerPrChecksTool(server: McpServer) {
       },
       outputSchema: PrChecksResultSchema,
     },
-    async ({ number, repo, path, watch, interval, watchTimeout, required, compact }) => {
+    async ({ number, repo, path, watch, interval, watchTimeout, required, compact }, extra) => {
       const cwd = path || process.cwd();
 
       if (repo) assertNoFlagInjection(repo, "repo");
@@ -333,10 +336,19 @@ export function registerPrChecksTool(server: McpServer) {
       if (watch) {
         const intervalSeconds = interval ?? DEFAULT_INTERVAL_SECONDS;
         const timeoutSeconds = watchTimeout ?? DEFAULT_WATCH_TIMEOUT_SECONDS;
+        const progressToken = extra?._meta?.progressToken;
         const watchResult = await watchPrChecks(args, cwd, prNum, {
           intervalMs: intervalSeconds * 1000,
           timeoutMs: timeoutSeconds * 1000,
           pendingRuns: () => pendingWorkflowRuns(selector, repo, cwd),
+          onProgress:
+            progressToken === undefined
+              ? undefined
+              : (progress) =>
+                  extra.sendNotification({
+                    method: "notifications/progress",
+                    params: { progressToken, progress },
+                  }),
         });
 
         if (watchResult.timedOut) {
