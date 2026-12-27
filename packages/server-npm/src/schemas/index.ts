@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PareErrorSchema } from "@paretools/shared";
+import { PareErrorSchema, CompactStreamSchemaFields } from "@paretools/shared";
 
 /** Reusable schema field indicating which package manager was used. */
 const packageManagerField = z
@@ -156,10 +156,17 @@ export type NpmList = z.infer<typeof NpmListSchema>;
 export const NpmRunSchema = z.object({
   packageManager: packageManagerField,
   exitCode: z.number().describe("Process exit code (0 = success)"),
-  stdout: z.string().describe("Standard output from the script"),
-  stderr: z.string().describe("Standard error from the script"),
+  stdout: z
+    .string()
+    .optional()
+    .describe("Standard output from the script (omitted when empty in compact mode)"),
+  stderr: z
+    .string()
+    .optional()
+    .describe("Standard error from the script (omitted when empty in compact mode)"),
   success: z.boolean().describe("Whether the script exited with code 0"),
   timedOut: z.boolean().describe("Whether the script was killed due to timeout"),
+  ...CompactStreamSchemaFields,
 });
 
 export type NpmRun = z.infer<typeof NpmRunSchema>;
@@ -176,13 +183,20 @@ export const TestResultsSchema = z.object({
 export const NpmTestSchema = z.object({
   packageManager: packageManagerField,
   exitCode: z.number().describe("Process exit code (0 = success)"),
-  stdout: z.string().describe("Standard output from the test run"),
-  stderr: z.string().describe("Standard error from the test run"),
+  stdout: z
+    .string()
+    .optional()
+    .describe("Standard output from the test run (omitted when empty in compact mode)"),
+  stderr: z
+    .string()
+    .optional()
+    .describe("Standard error from the test run (omitted when empty in compact mode)"),
   success: z.boolean().describe("Whether tests passed (exit code 0)"),
   timedOut: z.boolean().describe("Whether the test run timed out"),
   testResults: TestResultsSchema.optional().describe(
     "Parsed test counts from known frameworks (jest, vitest, mocha) — best-effort",
   ),
+  ...CompactStreamSchemaFields,
 });
 
 export type NpmTest = z.infer<typeof NpmTestSchema>;

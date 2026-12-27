@@ -218,7 +218,7 @@ describe("@paretools/npm integration", () => {
       const result = await client.callTool(
         {
           name: "run",
-          arguments: { path: pkgPath, script: "build" },
+          arguments: { path: pkgPath, script: "build", compact: false },
         },
         undefined,
         { timeout: CALL_TIMEOUT },

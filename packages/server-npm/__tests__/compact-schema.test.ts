@@ -6,9 +6,21 @@
  */
 import { describe, it, expect } from "vitest";
 import { validateToolOutput } from "@paretools/shared/testing";
-import { compactListMap, compactInfoMap, compactSearchMap } from "../src/lib/formatters.js";
-import { NpmListSchema, NpmInfoSchema, NpmSearchSchema } from "../src/schemas/index.js";
-import type { NpmList, NpmInfo, NpmSearch } from "../src/schemas/index.js";
+import {
+  compactListMap,
+  compactInfoMap,
+  compactSearchMap,
+  compactRunMap,
+  compactTestMap,
+} from "../src/lib/formatters.js";
+import {
+  NpmListSchema,
+  NpmInfoSchema,
+  NpmSearchSchema,
+  NpmRunSchema,
+  NpmTestSchema,
+} from "../src/schemas/index.js";
+import type { NpmList, NpmInfo, NpmSearch, NpmRun, NpmTest } from "../src/schemas/index.js";
 
 function expectValid(schema: unknown, payload: unknown) {
   const result = validateToolOutput(schema, payload);
@@ -73,5 +85,57 @@ describe("compact outputs validate against registered outputSchemas (SDK-style)"
       ],
     };
     expectValid(NpmSearchSchema, compactSearchMap(data));
+  });
+
+  it("run (compact normal + line-truncated + byte-truncated + full)", () => {
+    const longLines = Array.from({ length: 80 }, (_, i) => `line ${i + 1}: build output`).join(
+      "\n",
+    );
+    const normal: NpmRun = {
+      packageManager: "npm",
+      exitCode: 0,
+      stdout: "Build OK",
+      stderr: "",
+      success: true,
+      timedOut: false,
+    };
+    expectValid(NpmRunSchema, compactRunMap(normal));
+    expectValid(NpmRunSchema, normal);
+
+    const truncated: NpmRun = {
+      packageManager: "npm",
+      exitCode: 1,
+      stdout: longLines,
+      stderr: longLines,
+      success: false,
+      timedOut: false,
+    };
+    const compactTrunc = compactRunMap(truncated);
+    expect(compactTrunc.stdoutTruncated).toBe(true);
+    expect(compactTrunc.stderrTruncated).toBe(true);
+    expect(compactTrunc.stdoutTotalLines).toBe(80);
+    expectValid(NpmRunSchema, compactTrunc);
+
+    const byteTrunc = compactRunMap({ ...normal, stdout: "x".repeat(9000) + "\nend" });
+    expect(byteTrunc.stdoutTruncated).toBe(true);
+    expectValid(NpmRunSchema, byteTrunc);
+  });
+
+  it("test (compact with pre-truncation testResults + truncated + full)", () => {
+    const longByteLine = "x".repeat(9000) + "\nTests:  2 failed, 10 passed, 12 total";
+    const data: NpmTest = {
+      packageManager: "npm",
+      exitCode: 1,
+      stdout: longByteLine,
+      stderr: "FAIL src/app.test.ts",
+      success: false,
+      timedOut: false,
+      testResults: { passed: 10, failed: 2, skipped: 0, total: 12 },
+    };
+    const compact = compactTestMap(data);
+    expect(compact.stdoutTruncated).toBe(true);
+    expect(compact.testResults).toEqual({ passed: 10, failed: 2, skipped: 0, total: 12 });
+    expectValid(NpmTestSchema, compact);
+    expectValid(NpmTestSchema, data);
   });
 });

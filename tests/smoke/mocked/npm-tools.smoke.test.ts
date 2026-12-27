@@ -8,6 +8,7 @@
  * Scenarios are inventoried in tests/smoke/scenarios/npm-tools.md.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { expectToolOutputMatchesSchema } from "../../../packages/shared/src/testing.js";
 import {
   NpmAuditSchema,
   NpmInfoSchema,
@@ -1391,6 +1392,29 @@ describe("Smoke: npm.run", () => {
     expect(parsed.stderr).toBe("some warnings");
     expect(parsed.timedOut).toBe(false);
   });
+
+  it("S15 [P0] compact truncates long stdout and omits empty stderr", async () => {
+    const longOut = Array.from({ length: 70 }, (_, i) => `build-line-${i}`).join("\n");
+    mockRunPm(longOut, "", 0);
+    const { result, parsed } = await callAndValidate({ path: "/tmp/project", script: "build" });
+    expectToolOutputMatchesSchema(NpmRunSchema, result.structuredContent);
+    expect(parsed.stdoutTruncated).toBe(true);
+    expect(parsed.stdoutTotalLines).toBe(70);
+    expect(parsed.stderr).toBeUndefined();
+  });
+
+  it("S16 [P0] compact: false preserves full untruncated stdout", async () => {
+    const longOut = Array.from({ length: 70 }, (_, i) => `build-line-${i}`).join("\n");
+    mockRunPm(longOut, "", 0);
+    const { result, parsed } = await callAndValidate({
+      path: "/tmp/project",
+      script: "build",
+      compact: false,
+    });
+    expectToolOutputMatchesSchema(NpmRunSchema, result.structuredContent);
+    expect(parsed.stdoutTruncated).toBeUndefined();
+    expect(parsed.stdout).toBe(longOut);
+  });
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1636,5 +1660,24 @@ describe("Smoke: npm.test", () => {
     expect(typeof parsed.stderr).toBe("string");
     expect(parsed.testResults).toBeDefined();
     expect(parsed.testResults!.passed).toBe(10);
+  });
+
+  it("S13 [P0] parses testResults BEFORE byte-cap truncation", async () => {
+    const hugeOutput = "x".repeat(9000) + "\nTests:  2 failed, 10 passed, 12 total";
+    mockRunPm(hugeOutput, "", 1);
+    const { result, parsed } = await callAndValidate({ path: "/tmp/project" });
+    expectToolOutputMatchesSchema(NpmTestSchema, result.structuredContent);
+    expect(parsed.stdoutTruncated).toBe(true);
+    expect(parsed.stderr).toBeUndefined();
+    expect(parsed.testResults).toEqual({ passed: 10, failed: 2, skipped: 0, total: 12 });
+  });
+
+  it("S14 [P0] compact: false preserves full untruncated stdout", async () => {
+    const hugeOutput = "x".repeat(9000) + "\nTests:  2 failed, 10 passed, 12 total";
+    mockRunPm(hugeOutput, "", 1);
+    const { result, parsed } = await callAndValidate({ path: "/tmp/project", compact: false });
+    expectToolOutputMatchesSchema(NpmTestSchema, result.structuredContent);
+    expect(parsed.stdoutTruncated).toBeUndefined();
+    expect(parsed.stdout).toBe(hugeOutput);
   });
 });

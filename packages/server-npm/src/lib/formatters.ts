@@ -1,3 +1,4 @@
+import { compactStreamFields } from "@paretools/shared";
 import type {
   NpmInstall,
   NpmAudit,
@@ -124,6 +125,17 @@ export function formatList(data: NpmList): string {
   return lines.join("\n");
 }
 
+/** Compact run: preserve exit/status fields and truncate stdout/stderr via shared budget. */
+export function compactRunMap(data: NpmRun): NpmRun {
+  return {
+    ...(data.packageManager ? { packageManager: data.packageManager } : {}),
+    exitCode: data.exitCode,
+    success: data.success,
+    timedOut: data.timedOut,
+    ...compactStreamFields(data.stdout, data.stderr),
+  };
+}
+
 /** Formats structured npm run output into a human-readable script execution summary. */
 export function formatRun(data: NpmRun, script?: string, duration?: number): string {
   const scriptName = script ?? "unknown";
@@ -140,10 +152,34 @@ export function formatRun(data: NpmRun, script?: string, duration?: number): str
   if (data.stdout) {
     lines.push("", "stdout:", data.stdout);
   }
+  if (data.stdoutTruncated) {
+    const total = data.stdoutTotalLines ? `: ${data.stdoutTotalLines} total lines` : "";
+    lines.push(`  [stdout truncated${total}; re-run with compact:false for full output]`);
+  }
   if (data.stderr) {
     lines.push("", "stderr:", data.stderr);
   }
+  if (data.stderrTruncated) {
+    const total = data.stderrTotalLines ? `: ${data.stderrTotalLines} total lines` : "";
+    lines.push(`  [stderr truncated${total}; re-run with compact:false for full output]`);
+  }
   return lines.join("\n");
+}
+
+/**
+ * Compact test: preserve exit/status fields and pre-truncation `testResults`,
+ * and truncate stdout/stderr via shared budget. Callers MUST compute
+ * `data.testResults` on full raw streams before invoking this mapper.
+ */
+export function compactTestMap(data: NpmTest): NpmTest {
+  return {
+    ...(data.packageManager ? { packageManager: data.packageManager } : {}),
+    exitCode: data.exitCode,
+    success: data.success,
+    timedOut: data.timedOut,
+    ...(data.testResults ? { testResults: data.testResults } : {}),
+    ...compactStreamFields(data.stdout, data.stderr),
+  };
 }
 
 /** Formats structured npm test output into a human-readable test result summary. */
@@ -167,8 +203,16 @@ export function formatTest(data: NpmTest, duration?: number): string {
   if (data.stdout) {
     lines.push("", "stdout:", data.stdout);
   }
+  if (data.stdoutTruncated) {
+    const total = data.stdoutTotalLines ? `: ${data.stdoutTotalLines} total lines` : "";
+    lines.push(`  [stdout truncated${total}; re-run with compact:false for full output]`);
+  }
   if (data.stderr) {
     lines.push("", "stderr:", data.stderr);
+  }
+  if (data.stderrTruncated) {
+    const total = data.stderrTotalLines ? `: ${data.stderrTotalLines} total lines` : "";
+    lines.push(`  [stderr truncated${total}; re-run with compact:false for full output]`);
   }
   return lines.join("\n");
 }
