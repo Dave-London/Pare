@@ -54,22 +54,49 @@ export function estimateTokens(text: string): number {
 }
 
 /**
- * Creates a dual-output response with automatic compact mode.
+ * Options controlling compact-mode gating for `compactDualOutput` and
+ * `strippedCompactDualOutput`.
+ */
+export interface CompactDualOutputOptions {
+  /**
+   * When `true` and `forceFullSchema` is `false`, always apply `compactMap`
+   * without comparing structured JSON tokens against raw CLI stdout tokens.
+   *
+   * Use this for tools whose raw CLI output is verbose (e.g., `--porcelain`,
+   * `-vv`, or pretty-printed `--json`), where minified parsed JSON can be
+   * smaller than raw stdout even though compacting saves substantial tokens.
+   *
+   * Defaults to `false` to preserve the existing auto-gating heuristic.
+   */
+  alwaysCompact?: boolean;
+}
+
+/**
+ * Creates a dual-output response with automatic or unconditional compact mode.
  *
- * Compares the token cost of the full structured JSON against the raw CLI stdout.
- * When the structured output would use more tokens than raw, applies a compact
- * projection to reduce the schema. Setting `forceFullSchema` to true always
- * returns the full (non-compact) data.
+ * Contract:
+ * - When `forceFullSchema` is `true`, always returns the full (non-compact)
+ *   data and validates it in dev mode with label `"full"`.
+ * - When `forceFullSchema` is `false` and `options?.alwaysCompact` is `true`,
+ *   always applies `compactMap` (skipping token estimation and `JSON.stringify`)
+ *   and validates in dev mode with label `"compact"`.
+ * - When `forceFullSchema` is `false` and `options?.alwaysCompact` is not `true`
+ *   (the default), compares `estimateTokens(JSON.stringify(data))` against
+ *   `estimateTokens(rawStdout)` and applies `compactMap` only when
+ *   `structuredTokens >= rawTokens`.
  *
  * @param data - The full structured data parsed from CLI output.
  * @param rawStdout - The ANSI-stripped stdout from the CLI command.
  * @param humanFormat - Formatter for full data (used when not compacting).
  * @param compactMap - Projects full data into a compact shape.
  * @param compactFormat - Formatter for compact data.
- * @param forceFullSchema - When true, skip auto-detection and return full data.
+ * @param forceFullSchema - When true, skip compaction and return full data.
  * @param outputSchema - Optional Zod schema. In dev mode (NODE_ENV !== 'production' or PARE_DEBUG set),
  *   the structured output is validated against this schema before returning. Mismatches throw a
  *   descriptive error, catching compact-map bugs during development/testing rather than in production.
+ *   Note: `devValidate` uses `safeParse`, which does not reject unknown extra keys; tests should also
+ *   validate outputs with `validateToolOutput` / `expectToolOutputMatchesSchema` from `@paretools/shared/testing`.
+ * @param options - Optional gating overrides (e.g., `{ alwaysCompact: true }`).
  */
 export function compactDualOutput<T, C>(
   data: T,
@@ -79,6 +106,7 @@ export function compactDualOutput<T, C>(
   compactFormat: (d: C) => string,
   forceFullSchema: boolean,
   outputSchema?: ZodType,
+  options?: CompactDualOutputOptions,
 ): ToolOutput<T | C> {
   if (forceFullSchema) {
     const out = dualOutput(data, humanFormat) as ToolOutput<T | C>;
@@ -86,10 +114,11 @@ export function compactDualOutput<T, C>(
     return out;
   }
 
-  const structuredTokens = estimateTokens(JSON.stringify(data));
-  const rawTokens = estimateTokens(rawStdout);
+  const shouldCompact =
+    options?.alwaysCompact === true ||
+    estimateTokens(JSON.stringify(data)) >= estimateTokens(rawStdout);
 
-  if (structuredTokens >= rawTokens) {
+  if (shouldCompact) {
     const compact = compactMap(data);
     const out = dualOutput(compact, compactFormat) as ToolOutput<T | C>;
     devValidate(out.structuredContent, outputSchema, "compact");
@@ -129,14 +158,21 @@ export function strippedDualOutput<T, S>(
  * using a schema projection function. This ensures structuredContent only contains
  * fields defined in the output schema, while formatters still receive all fields.
  *
+ * Contract matches `compactDualOutput`:
+ * - `forceFullSchema === true` always returns the stripped full data (`devValidate` label `"full"`).
+ * - `forceFullSchema === false` and `options?.alwaysCompact === true` always applies
+ *   `compactMap` without token estimation (`devValidate` label `"compact"`).
+ * - Otherwise preserves the `structuredTokens >= rawTokens` heuristic.
+ *
  * @param data - The full internal data parsed from CLI output.
  * @param rawStdout - The ANSI-stripped stdout from the CLI command.
  * @param humanFormat - Formatter for full data (used when not compacting).
  * @param schemaMap - Projects internal data into clean schema shape (for non-compact mode).
  * @param compactMap - Projects full data into a compact shape (for compact mode).
  * @param compactFormat - Formatter for compact data.
- * @param forceFullSchema - When true, skip auto-detection and return full data.
+ * @param forceFullSchema - When true, skip compaction and return full data.
  * @param outputSchema - Optional Zod schema for dev-mode validation (see compactDualOutput).
+ * @param options - Optional gating overrides (e.g., `{ alwaysCompact: true }`).
  */
 export function strippedCompactDualOutput<T, S, C>(
   data: T,
@@ -147,6 +183,7 @@ export function strippedCompactDualOutput<T, S, C>(
   compactFormat: (d: C) => string,
   forceFullSchema: boolean,
   outputSchema?: ZodType,
+  options?: CompactDualOutputOptions,
 ): ToolOutput<S | C> {
   if (forceFullSchema) {
     const out = strippedDualOutput(data, humanFormat, schemaMap) as ToolOutput<S | C>;
@@ -154,10 +191,11 @@ export function strippedCompactDualOutput<T, S, C>(
     return out;
   }
 
-  const structuredTokens = estimateTokens(JSON.stringify(data));
-  const rawTokens = estimateTokens(rawStdout);
+  const shouldCompact =
+    options?.alwaysCompact === true ||
+    estimateTokens(JSON.stringify(data)) >= estimateTokens(rawStdout);
 
-  if (structuredTokens >= rawTokens) {
+  if (shouldCompact) {
     const compact = compactMap(data);
     const out = dualOutput(compact, compactFormat) as ToolOutput<S | C>;
     devValidate(out.structuredContent, outputSchema, "compact");
