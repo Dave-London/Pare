@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { compactListMap, formatListCompact, COMPACT_LIST_MAX_DEPS } from "../src/lib/formatters.js";
+import {
+  compactListMap,
+  formatListCompact,
+  COMPACT_LIST_MAX_DEPS,
+  compactRunMap,
+  formatRun,
+  compactTestMap,
+  formatTest,
+} from "../src/lib/formatters.js";
 import { NpmListSchema, type NpmList } from "../src/schemas/index.js";
 
 describe("compactListMap", () => {
@@ -189,5 +197,46 @@ describe("formatListCompact", () => {
     expect(output).toContain("Problems (1):");
     expect(output).toContain("missing: lodash@^4.0.0");
     expect(output).toContain("... and 9 more top-level dependencies");
+  });
+});
+
+describe("compactRunMap / compactTestMap & truncation markers", () => {
+  it("omits empty streams and surfaces line-cap truncation notices", () => {
+    const longStdout = Array.from({ length: 65 }, (_, i) => `out-${i}`).join("\n");
+    const compact = compactRunMap({
+      packageManager: "npm",
+      exitCode: 0,
+      stdout: longStdout,
+      stderr: "",
+      success: true,
+      timedOut: false,
+    });
+    expect(compact.stderr).toBeUndefined();
+    expect(compact.stdoutTruncated).toBe(true);
+    expect(compact.stdoutTotalLines).toBe(65);
+
+    const text = formatRun(compact, "build", 1.2);
+    expect(text).toContain("65 total lines");
+    expect(text).toContain("compact:false");
+  });
+
+  it("preserves pre-truncation testResults even when byte cap cuts off the tail", () => {
+    const hugeStdout = "a".repeat(9000) + "\nTests:  3 failed, 7 passed, 10 total";
+    const compact = compactTestMap({
+      packageManager: "npm",
+      exitCode: 1,
+      stdout: hugeStdout,
+      stderr: "",
+      success: false,
+      timedOut: false,
+      testResults: { passed: 7, failed: 3, skipped: 0, total: 10 },
+    });
+    expect(compact.stdoutTruncated).toBe(true);
+    expect(compact.testResults).toEqual({ passed: 7, failed: 3, skipped: 0, total: 10 });
+    expect(compact.stderr).toBeUndefined();
+
+    const text = formatTest(compact, 2.0);
+    expect(text).toContain("Results: 7 passed, 3 failed, 0 skipped (10 total)");
+    expect(text).toContain("[stdout truncated");
   });
 });

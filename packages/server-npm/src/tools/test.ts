@@ -4,13 +4,14 @@ import {
   dualOutput,
   assertNoFlagInjection,
   INPUT_LIMITS,
+  compactInput,
   projectPathInput,
   coerceJsonArray,
 } from "@paretools/shared";
 import { runPm } from "../lib/npm-runner.js";
 import { detectPackageManager } from "../lib/detect-pm.js";
 import { parseTestOutput } from "../lib/parsers.js";
-import { formatTest } from "../lib/formatters.js";
+import { formatTest, compactTestMap } from "../lib/formatters.js";
 import { NpmTestSchema } from "../schemas/index.js";
 import { packageManagerInput, filterInput } from "../lib/pm-input.js";
 
@@ -24,7 +25,8 @@ export function registerTestTool(server: McpServer) {
         "Runs `npm test`, `pnpm test`, or `yarn test` and returns structured output with exit code, stdout, stderr, and duration. " +
         "Auto-detects package manager via lock files (pnpm-lock.yaml → pnpm, yarn.lock → yarn, otherwise npm). " +
         "Shorthand for running the test script defined in package.json. " +
-        "Automatically parses test framework output (jest, vitest, mocha, tap) to extract pass/fail/skip counts.",
+        "Automatically parses test framework output (jest, vitest, mocha, tap) from full raw streams before truncation to extract pass/fail/skip counts. " +
+        "Compact by default (`compact: true`): omits empty streams and truncates long stdout/stderr to 40 head / 10 tail lines (8 KiB cap). Pass `compact: false` for full untruncated streams.",
       annotations: { readOnlyHint: true },
       inputSchema: {
         path: projectPathInput,
@@ -73,6 +75,7 @@ export function registerTestTool(server: McpServer) {
           .boolean()
           .optional()
           .describe("Stream output with package name prefixes (maps to --stream for pnpm)"),
+        compact: compactInput,
         packageManager: packageManagerInput,
         filter: filterInput,
       },
@@ -88,6 +91,7 @@ export function registerTestTool(server: McpServer) {
       silent,
       parallel,
       stream,
+      compact,
       packageManager,
       filter,
     }) => {
@@ -151,6 +155,7 @@ export function registerTestTool(server: McpServer) {
 
       const duration = Math.round(((Date.now() - start) / 1000) * 10) / 10;
 
+      // Parse test results from full raw streams BEFORE compact stream truncation.
       const data = parseTestOutput(
         result.exitCode,
         result.stdout,
@@ -158,7 +163,9 @@ export function registerTestTool(server: McpServer) {
         duration,
         timedOut,
       );
-      return dualOutput({ ...data, packageManager: pm }, (d) => formatTest(d, duration));
+      const full = { ...data, packageManager: pm };
+      const output = compact !== false ? compactTestMap(full) : full;
+      return dualOutput(output, (d) => formatTest(d, duration));
     },
   );
 }

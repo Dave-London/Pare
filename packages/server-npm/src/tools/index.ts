@@ -45,13 +45,13 @@ const TOOL_DEFS: Array<{
   {
     name: "run",
     description:
-      "Runs a package.json script and returns structured output with exit code, stdout, stderr, and duration.",
+      "Runs a package.json script and returns exit code and output. Compact default truncates long stdout/stderr (40 head / 10 tail lines, 8 KiB cap; compact: false for full streams).",
     register: registerRunTool,
   },
   {
     name: "test",
     description:
-      "Runs npm/pnpm/yarn test and returns structured output with exit code, stdout, stderr, and duration.",
+      "Runs npm/pnpm/yarn test and returns exit code, parsed testResults, and output. Compact default truncates long stdout/stderr after parsing testResults (40 head / 10 tail lines, 8 KiB cap; compact: false for full streams).",
     register: registerTestTool,
   },
   {
