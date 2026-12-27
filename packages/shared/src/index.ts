@@ -4,6 +4,7 @@ export {
   compactDualOutput,
   strippedDualOutput,
   strippedCompactDualOutput,
+  type CompactDualOutputOptions,
 } from "./output.js";
 export {
   run,

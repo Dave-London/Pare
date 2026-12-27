@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { z } from "zod";
 import { estimateTokens, compactDualOutput, strippedCompactDualOutput } from "../src/output.js";
 import {
@@ -280,6 +280,321 @@ describe("strippedCompactDualOutput dev-mode validation", () => {
         schema,
       ),
     ).not.toThrow();
+  });
+});
+
+describe("compactDualOutput alwaysCompact option", () => {
+  let origNodeEnv: string | undefined;
+  let origPareDebug: string | undefined;
+
+  beforeEach(() => {
+    origNodeEnv = process.env.NODE_ENV;
+    origPareDebug = process.env.PARE_DEBUG;
+    delete process.env.NODE_ENV;
+    delete process.env.PARE_DEBUG;
+  });
+
+  afterEach(() => {
+    if (origNodeEnv !== undefined) process.env.NODE_ENV = origNodeEnv;
+    else delete process.env.NODE_ENV;
+    if (origPareDebug !== undefined) process.env.PARE_DEBUG = origPareDebug;
+    else delete process.env.PARE_DEBUG;
+  });
+
+  const fullData = { items: [{ id: 1, name: "a", extra: "verbose" }], total: 1 };
+  const longRaw = "x".repeat(10000);
+  const compactSchema = z.object({
+    items: z.array(z.object({ id: z.number() })),
+    total: z.number(),
+  });
+  const fullSchema = z.object({
+    items: z.array(z.object({ id: z.number(), name: z.string(), extra: z.string() })),
+    total: z.number(),
+  });
+
+  it("compacts when structured tokens < raw tokens and alwaysCompact is true", () => {
+    const formatFull = vi.fn((d: typeof fullData) => `Full: ${d.total}`);
+    const compactMap = vi.fn((d: typeof fullData) => ({
+      items: d.items.map((i) => ({ id: i.id })),
+      total: d.total,
+    }));
+    const formatCompact = vi.fn(
+      (d: { items: { id: number }[]; total: number }) => `Compact: ${d.total}`,
+    );
+
+    const result = compactDualOutput(
+      fullData,
+      longRaw,
+      formatFull,
+      compactMap,
+      formatCompact,
+      false,
+      compactSchema,
+      { alwaysCompact: true },
+    );
+
+    expect(result.structuredContent).toEqual({ items: [{ id: 1 }], total: 1 });
+    expect(result.content[0].text).toBe("Compact: 1");
+    expect(compactMap).toHaveBeenCalledOnce();
+    expect(formatCompact).toHaveBeenCalledOnce();
+    expect(formatFull).not.toHaveBeenCalled();
+  });
+
+  it("preserves full data when structured tokens < raw tokens and alwaysCompact is omitted or false", () => {
+    const formatFull = (d: typeof fullData) => `Full: ${d.total}`;
+    const compactMap = vi.fn((d: typeof fullData) => ({
+      items: d.items.map((i) => ({ id: i.id })),
+      total: d.total,
+    }));
+    const formatCompact = (d: { items: { id: number }[]; total: number }) => `Compact: ${d.total}`;
+
+    const withoutOpts = compactDualOutput(
+      fullData,
+      longRaw,
+      formatFull,
+      compactMap,
+      formatCompact,
+      false,
+      fullSchema,
+    );
+    const withFalse = compactDualOutput(
+      fullData,
+      longRaw,
+      formatFull,
+      compactMap,
+      formatCompact,
+      false,
+      fullSchema,
+      { alwaysCompact: false },
+    );
+
+    expect(withoutOpts.structuredContent).toBe(fullData);
+    expect(withoutOpts.content[0].text).toBe("Full: 1");
+    expect(withFalse.structuredContent).toBe(fullData);
+    expect(withFalse.content[0].text).toBe("Full: 1");
+    expect(compactMap).not.toHaveBeenCalled();
+  });
+
+  it("returns full data when forceFullSchema is true even if alwaysCompact is true", () => {
+    const formatFull = (d: typeof fullData) => `Full: ${d.total}`;
+    const compactMap = vi.fn(() => ({ items: [], total: 0 }));
+    const formatCompact = () => "Compact";
+
+    const result = compactDualOutput(
+      fullData,
+      longRaw,
+      formatFull,
+      compactMap,
+      formatCompact,
+      true,
+      fullSchema,
+      { alwaysCompact: true },
+    );
+
+    expect(result.structuredContent).toBe(fullData);
+    expect(result.content[0].text).toBe("Full: 1");
+    expect(compactMap).not.toHaveBeenCalled();
+  });
+
+  it("skips JSON.stringify on data when alwaysCompact is true and forceFullSchema is false", () => {
+    const circular: Record<string, unknown> = { id: 1 };
+    circular.self = circular;
+    const compactMap = () => ({ id: 1 });
+    const formatCompact = () => "Compact";
+
+    const result = compactDualOutput(
+      circular,
+      longRaw,
+      () => "Full",
+      compactMap,
+      formatCompact,
+      false,
+      undefined,
+      { alwaysCompact: true },
+    );
+
+    expect(result.structuredContent).toEqual({ id: 1 });
+    expect(result.content[0].text).toBe("Compact");
+  });
+
+  it("runs devValidate with label 'compact' on alwaysCompact path and throws on invalid schema", () => {
+    const badCompact = () => ({ items: [{ id: "not-a-number" }], total: 1 });
+
+    expect(() =>
+      compactDualOutput(
+        fullData,
+        longRaw,
+        () => "Full",
+        badCompact,
+        () => "Compact",
+        false,
+        compactSchema,
+        { alwaysCompact: true },
+      ),
+    ).toThrow(/compactDualOutput \(compact\): structured output does not match outputSchema/);
+  });
+
+  it("runs devValidate with label 'full' when forceFullSchema and alwaysCompact are both true", () => {
+    const badFullSchema = z.object({
+      items: z.array(z.object({ id: z.number(), name: z.string() })),
+      total: z.number(),
+      missingRequired: z.string(),
+    });
+
+    expect(() =>
+      compactDualOutput(
+        fullData,
+        longRaw,
+        () => "Full",
+        () => ({}),
+        () => "Compact",
+        true,
+        badFullSchema,
+        { alwaysCompact: true },
+      ),
+    ).toThrow(/compactDualOutput \(full\): structured output does not match outputSchema/);
+  });
+});
+
+describe("strippedCompactDualOutput alwaysCompact option", () => {
+  let origNodeEnv: string | undefined;
+  let origPareDebug: string | undefined;
+
+  beforeEach(() => {
+    origNodeEnv = process.env.NODE_ENV;
+    origPareDebug = process.env.PARE_DEBUG;
+    delete process.env.NODE_ENV;
+    delete process.env.PARE_DEBUG;
+  });
+
+  afterEach(() => {
+    if (origNodeEnv !== undefined) process.env.NODE_ENV = origNodeEnv;
+    else delete process.env.NODE_ENV;
+    if (origPareDebug !== undefined) process.env.PARE_DEBUG = origPareDebug;
+    else delete process.env.PARE_DEBUG;
+  });
+
+  const internalData = { id: 1, label: "test", _internal: "hidden" };
+  const longRaw = "x".repeat(10000);
+  const schema = z.object({ id: z.number(), label: z.string().optional() });
+  const strictFullSchema = z.object({ id: z.number(), label: z.string(), extra: z.string() });
+
+  it("compacts when structured tokens < raw tokens and alwaysCompact is true", () => {
+    const formatFull = vi.fn(() => "full text");
+    const schemaMap = vi.fn((d: typeof internalData) => ({ id: d.id, label: d.label }));
+    const compactMap = vi.fn((d: typeof internalData) => ({ id: d.id }));
+    const formatCompact = vi.fn((d: { id: number }) => `compact:${d.id}`);
+
+    const result = strippedCompactDualOutput(
+      internalData,
+      longRaw,
+      formatFull,
+      schemaMap,
+      compactMap,
+      formatCompact,
+      false,
+      schema,
+      { alwaysCompact: true },
+    );
+
+    expect(result.structuredContent).toEqual({ id: 1 });
+    expect(result.content[0].text).toBe("compact:1");
+    expect(compactMap).toHaveBeenCalledOnce();
+    expect(formatCompact).toHaveBeenCalledOnce();
+    expect(schemaMap).not.toHaveBeenCalled();
+    expect(formatFull).not.toHaveBeenCalled();
+  });
+
+  it("preserves stripped full data when structured tokens < raw tokens and alwaysCompact is omitted or false", () => {
+    const formatFull = () => "full text";
+    const schemaMap = (d: typeof internalData) => ({ id: d.id, label: d.label });
+    const compactMap = vi.fn((d: typeof internalData) => ({ id: d.id }));
+    const formatCompact = () => "compact";
+
+    const withoutOpts = strippedCompactDualOutput(
+      internalData,
+      longRaw,
+      formatFull,
+      schemaMap,
+      compactMap,
+      formatCompact,
+      false,
+      schema,
+    );
+    const withFalse = strippedCompactDualOutput(
+      internalData,
+      longRaw,
+      formatFull,
+      schemaMap,
+      compactMap,
+      formatCompact,
+      false,
+      schema,
+      { alwaysCompact: false },
+    );
+
+    expect(withoutOpts.structuredContent).toEqual({ id: 1, label: "test" });
+    expect(withoutOpts.content[0].text).toBe("full text");
+    expect(withFalse.structuredContent).toEqual({ id: 1, label: "test" });
+    expect(withFalse.content[0].text).toBe("full text");
+    expect(compactMap).not.toHaveBeenCalled();
+  });
+
+  it("returns stripped full data when forceFullSchema is true even if alwaysCompact is true", () => {
+    const formatFull = () => "full text";
+    const schemaMap = (d: typeof internalData) => ({ id: d.id, label: d.label });
+    const compactMap = vi.fn(() => ({ id: 0 }));
+    const formatCompact = () => "compact";
+
+    const result = strippedCompactDualOutput(
+      internalData,
+      longRaw,
+      formatFull,
+      schemaMap,
+      compactMap,
+      formatCompact,
+      true,
+      schema,
+      { alwaysCompact: true },
+    );
+
+    expect(result.structuredContent).toEqual({ id: 1, label: "test" });
+    expect(result.content[0].text).toBe("full text");
+    expect(compactMap).not.toHaveBeenCalled();
+  });
+
+  it("runs devValidate with label 'compact' on alwaysCompact path and throws on invalid schema", () => {
+    const badCompact = () => ({ id: "bad" });
+
+    expect(() =>
+      strippedCompactDualOutput(
+        internalData,
+        longRaw,
+        () => "full text",
+        (d) => ({ id: d.id, label: d.label }),
+        badCompact,
+        () => "compact",
+        false,
+        schema,
+        { alwaysCompact: true },
+      ),
+    ).toThrow(/compactDualOutput \(compact\): structured output does not match outputSchema/);
+  });
+
+  it("runs devValidate with label 'full' when forceFullSchema and alwaysCompact are both true", () => {
+    expect(() =>
+      strippedCompactDualOutput(
+        internalData,
+        longRaw,
+        () => "full text",
+        (d) => ({ id: d.id, label: d.label }),
+        () => ({ id: 1 }),
+        () => "compact",
+        true,
+        strictFullSchema,
+        { alwaysCompact: true },
+      ),
+    ).toThrow(/compactDualOutput \(full\): structured output does not match outputSchema/);
   });
 });
 
