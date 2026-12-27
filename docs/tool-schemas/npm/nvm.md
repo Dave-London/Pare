@@ -1,162 +1,88 @@
 # npm > nvm
 
-Lists installed Node.js versions and shows the current version via nvm. Supports both Unix nvm and nvm-windows.
+Manages Node.js versions via nvm. Supports listing installed versions, showing the current version, listing remote versions, resolving version aliases, and executing commands under a specific Node.js version. Supports both Unix nvm and nvm-windows.
 
-**Command**: `nvm list` / `nvm current`
+**Command**: `nvm list` / `nvm current` / `nvm ls-remote` / `nvm exec` / `nvm version`
 
 ## Input Parameters
 
-| Parameter | Type                    | Default      | Description                                                                                |
-| --------- | ----------------------- | ------------ | ------------------------------------------------------------------------------------------ |
-| `action`  | `"list"` \| `"current"` | _(required)_ | Action to perform: `list` shows all installed versions, `current` shows the active version |
+| Parameter       | Type                                                                | Default      | Description                                                                 |
+| --------------- | ------------------------------------------------------------------- | ------------ | --------------------------------------------------------------------------- |
+| `action`        | `"list"` \| `"current"` \| `"ls-remote"` \| `"exec"` \| `"version"` | _(required)_ | Action to perform                                                           |
+| `path`          | string                                                              | cwd          | Working directory for `.nvmrc` detection and `exec`                         |
+| `version`       | string                                                              | —            | Node.js version for `exec` or `version` (e.g., `20`, `20.11.1`, `lts/iron`) |
+| `command`       | string                                                              | —            | Command to run for `exec` (gated by `assertAllowedByPolicy`)                |
+| `args`          | string[]                                                            | —            | Arguments for `command` in `exec`                                           |
+| `majorVersions` | number (`1..20`)                                                    | `4`          | For `ls-remote`: limit to the last N major Node.js versions                 |
 
-## Success — List Versions
+## Output Schema (`NvmResultSchema`)
 
-<table>
-<tr><th></th><th>Standard CLI Output</th><th>Pare Response</th></tr>
-<tr>
-<td><strong>Full</strong></td>
-<td>
+Unified flat object schema covering all 5 actions (no top-level `z.union()`):
 
-~60 tokens
+| Field              | Type                 | Actions                                   | Description                                                  |
+| ------------------ | -------------------- | ----------------------------------------- | ------------------------------------------------------------ |
+| `current`          | string?              | `list`, `current`, `version`              | Currently active Node.js version                             |
+| `versions`         | `NvmVersionEntry[]`? | `list`, `current`, `ls-remote`, `version` | Installed or available remote versions (`{ version, lts? }`) |
+| `resolvedVersion`  | string?              | `version`                                 | Resolved version identifier (e.g., `v20.11.1`)               |
+| `requestedVersion` | string?              | `version`                                 | Requested version query                                      |
+| `default`          | string?              | `list`                                    | Default alias version                                        |
+| `which`            | string?              | `list`, `current`                         | Filesystem path to the active Node.js binary                 |
+| `required`         | string?              | `current`                                 | Version required by `.nvmrc` in `path`                       |
+| `version`          | string?              | `exec`                                    | Node.js version used for execution                           |
+| `exitCode`         | number?              | `exec`                                    | Process exit code (`0` = success)                            |
+| `stdout`           | string?              | `exec`                                    | Standard output from the command                             |
+| `stderr`           | string?              | `exec`                                    | Standard error from the command                              |
+| `success`          | boolean?             | `exec`                                    | Whether `exitCode === 0`                                     |
 
-```
-  * 20.11.1 (Currently using 64-bit executable)
-    18.19.0
-    16.20.2
-```
+## Examples
 
-</td>
-<td>
-
-~25 tokens
-
-```json
-{
-  "current": "v20.11.1",
-  "versions": ["v20.11.1", "v18.19.0", "v16.20.2"]
-}
-```
-
-</td>
-</tr>
-<tr>
-<td><strong>Compact</strong></td>
-<td><em>n/a</em></td>
-<td>
-
-Same as full (no compact mode for nvm).
-
-</td>
-</tr>
-</table>
-
-## Success — Current Version Only
-
-<table>
-<tr><th></th><th>Standard CLI Output</th><th>Pare Response</th></tr>
-<tr>
-<td><strong>Full</strong></td>
-<td>
-
-~10 tokens
-
-```
-v20.11.1
-```
-
-</td>
-<td>
-
-~15 tokens
+### `list`
 
 ```json
 {
   "current": "v20.11.1",
-  "versions": []
-}
-```
-
-</td>
-</tr>
-</table>
-
-## Success — Unix nvm With Default Alias
-
-<table>
-<tr><th></th><th>Standard CLI Output</th><th>Pare Response</th></tr>
-<tr>
-<td><strong>Full</strong></td>
-<td>
-
-~80 tokens
-
-```
-->     v20.11.1
-       v18.19.0
-       v16.20.2
-default -> 20.11.1 (-> v20.11.1)
-node -> stable (-> v20.11.1)
-lts/* -> lts/iron (-> v20.11.1)
-```
-
-</td>
-<td>
-
-~30 tokens
-
-```json
-{
-  "current": "v20.11.1",
-  "versions": ["v20.11.1", "v18.19.0", "v16.20.2"],
+  "versions": [
+    { "version": "v20.11.1", "lts": "iron" },
+    { "version": "v18.19.0", "lts": "hydrogen" }
+  ],
   "default": "v20.11.1"
 }
 ```
 
-</td>
-</tr>
-</table>
+### `ls-remote`
 
-## Error — nvm Not Installed
-
-<table>
-<tr><th></th><th>Standard CLI Output</th><th>Pare Response</th></tr>
-<tr>
-<td><strong>Error</strong></td>
-<td>
-
-~15 tokens
-
-```
-nvm: command not found
+```json
+{
+  "versions": [{ "version": "v20.11.1", "lts": "iron" }, { "version": "v22.14.0" }]
+}
 ```
 
-</td>
-<td>
+### `exec`
 
-Throws an error:
-
+```json
+{
+  "version": "v20.11.1",
+  "exitCode": 0,
+  "stdout": "v20.11.1",
+  "stderr": "",
+  "success": true
+}
 ```
-nvm list failed: nvm: command not found
+
+### `version`
+
+```json
+{
+  "current": "none",
+  "versions": [],
+  "requestedVersion": "20",
+  "resolvedVersion": "v20.11.1"
+}
 ```
-
-</td>
-</tr>
-</table>
-
-## Token Savings
-
-| Scenario             | CLI Tokens | Pare Full | Savings |
-| -------------------- | ---------- | --------- | ------- |
-| 3 versions (Windows) | ~60        | ~25       | 58%     |
-| Current version only | ~10        | ~15       | -50%    |
-| 3 versions (Unix)    | ~80        | ~30       | 63%     |
-| nvm not installed    | ~15        | error     | n/a     |
 
 ## Notes
 
-- Supports both nvm-windows (uses `*` prefix for current version) and Unix nvm (uses `->` prefix for current version)
-- Version strings are normalized to always include a `v` prefix (e.g., `20.11.1` becomes `v20.11.1`)
-- The `default` field is only present on Unix nvm when a default alias is set
-- When `action` is `list`, the tool also runs `nvm current` as a fallback to determine the active version
-- Alias lines like `node -> stable` and `lts/* -> lts/iron` are skipped; only actual version numbers are included
+- Supports both nvm-windows (`*` prefix for current version) and Unix nvm (`->` prefix for current version).
+- Version strings are normalized to always include a `v` prefix (e.g., `20.11.1` becomes `v20.11.1`).
+- `action: "exec"` enforces `assertNoFlagInjection` on `version`/`command` and `assertAllowedByPolicy(command, "npm")`.
+- `NvmResultSchema` is registered as a single flat object with optional fields so all 5 actions pass strict MCP SDK AJV validation (`additionalProperties: false`).

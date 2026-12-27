@@ -437,7 +437,7 @@ export function formatNvm(
       lines.push(`  ${alias} -> ${target}`);
     }
   }
-  if (data.versions.length > 0) {
+  if (data.versions && data.versions.length > 0) {
     lines.push(`Installed (${data.versions.length}):`);
     for (const v of data.versions) {
       const marker = v.version === data.current ? " (current)" : "";

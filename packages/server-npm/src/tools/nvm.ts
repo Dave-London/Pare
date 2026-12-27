@@ -73,8 +73,7 @@ export function registerNvmTool(server: McpServer) {
               "Reduces output size significantly.",
           ),
       },
-      // Output schema varies by action — we use the union's largest schema for registration
-      // and return the appropriate one per action
+      // Unified flat schema covering all 5 nvm actions (no top-level union).
       outputSchema: NvmResultSchema,
     },
     async ({ action, path, version, command, args, majorVersions }) => {
