@@ -10,6 +10,7 @@ import type {
   NpmInfo,
   NpmSearch,
   NvmResult,
+  NvmVersionEntry,
   NvmLsRemote,
   NvmExec,
 } from "../schemas/index.js";
@@ -1095,7 +1096,7 @@ function normalizeIsoDate(raw: string): string | undefined {
  * @param currentOutput - stdout from `nvm current` (used as fallback for current version)
  */
 export function parseNvmOutput(listOutput: string, currentOutput: string): NvmResult {
-  const versions: NvmResult["versions"] = [];
+  const versions: NvmVersionEntry[] = [];
   let current = "";
   let defaultVersion: string | undefined;
   const aliases: Record<string, string> = {};

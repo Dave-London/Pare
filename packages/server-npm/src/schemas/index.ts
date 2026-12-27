@@ -291,12 +291,21 @@ export const NvmVersionEntrySchema = z.object({
     .describe("LTS release name if this is an LTS version (e.g., 'hydrogen', 'iron')"),
 });
 
-/** Zod schema for structured nvm output with current version and installed versions list. */
+export type NvmVersionEntry = z.infer<typeof NvmVersionEntrySchema>;
+
+/**
+ * Unified Zod schema for structured nvm output across all 5 actions
+ * (`list`, `current`, `ls-remote`, `exec`, `version`).
+ *
+ * Declared as a single flat object with optional fields because the MCP SDK
+ * does not support top-level union output schemas.
+ */
 export const NvmResultSchema = z.object({
-  current: z.string().describe("Currently active Node.js version"),
+  current: z.string().optional().describe("Currently active Node.js version"),
   versions: z
     .array(NvmVersionEntrySchema)
-    .describe("List of installed Node.js versions with optional LTS tags"),
+    .optional()
+    .describe("Installed or available remote Node.js versions with optional LTS tags"),
   resolvedVersion: z
     .string()
     .optional()
@@ -311,6 +320,14 @@ export const NvmResultSchema = z.object({
     .string()
     .optional()
     .describe("Node.js version required by .nvmrc file in the project directory"),
+  version: z.string().optional().describe("Node.js version used for execution (`action: exec`)"),
+  exitCode: z.number().optional().describe("Process exit code (0 = success) (`action: exec`)"),
+  stdout: z.string().optional().describe("Standard output from the command (`action: exec`)"),
+  stderr: z.string().optional().describe("Standard error from the command (`action: exec`)"),
+  success: z
+    .boolean()
+    .optional()
+    .describe("Whether the command exited with code 0 (`action: exec`)"),
 });
 
 export type NvmResult = z.infer<typeof NvmResultSchema>;

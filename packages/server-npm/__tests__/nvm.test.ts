@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { expectToolOutputMatchesSchema } from "@paretools/shared/testing";
 import { parseNvmOutput, parseNvmLsRemoteOutput, parseNvmExecOutput } from "../src/lib/parsers.js";
 import {
   formatNvm,
@@ -6,7 +7,12 @@ import {
   formatNvmExec,
   formatNvmVersion,
 } from "../src/lib/formatters.js";
-import type { NvmResult, NvmLsRemote, NvmExec } from "../src/schemas/index.js";
+import {
+  NvmResultSchema,
+  type NvmResult,
+  type NvmLsRemote,
+  type NvmExec,
+} from "../src/schemas/index.js";
 
 describe("parseNvmOutput", () => {
   it("parses nvm-windows list output", () => {
@@ -350,5 +356,50 @@ describe("formatNvmVersion", () => {
       resolvedVersion: "v20.11.1",
     });
     expect(output).toBe('Resolved "lts/*" -> v20.11.1');
+  });
+});
+
+describe("NvmResultSchema validates all 5 nvm actions (SDK-style AJV)", () => {
+  it("validates list output", () => {
+    const data: NvmResult = {
+      current: "v20.11.1",
+      versions: [{ version: "v20.11.1", lts: "iron" }, { version: "v18.19.0" }],
+      default: "v20.11.1",
+      which: "/home/user/.nvm/versions/node/v20.11.1/bin/node",
+    };
+    expectToolOutputMatchesSchema(NvmResultSchema, data);
+  });
+
+  it("validates current output", () => {
+    const data: NvmResult = {
+      current: "v20.11.1",
+      versions: [],
+      which: "/home/user/.nvm/versions/node/v20.11.1/bin/node",
+      required: "20",
+    };
+    expectToolOutputMatchesSchema(NvmResultSchema, data);
+  });
+
+  it("validates ls-remote output (no current field)", () => {
+    const data: NvmLsRemote = parseNvmLsRemoteOutput(
+      "        v20.11.1   (Latest LTS: Iron)\n        v22.14.0",
+      4,
+    );
+    expectToolOutputMatchesSchema(NvmResultSchema, data);
+  });
+
+  it("validates exec output (no current or versions fields)", () => {
+    const data: NvmExec = parseNvmExecOutput("20.11.1", 0, "v20.11.1\n", "");
+    expectToolOutputMatchesSchema(NvmResultSchema, data);
+  });
+
+  it("validates version output", () => {
+    const data: NvmResult = {
+      current: "none",
+      versions: [],
+      requestedVersion: "20",
+      resolvedVersion: "v20.11.1",
+    };
+    expectToolOutputMatchesSchema(NvmResultSchema, data);
   });
 });
