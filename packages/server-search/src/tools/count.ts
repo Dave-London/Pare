@@ -11,7 +11,7 @@ import { rgCmd, resolveSearchTarget } from "../lib/search-runner.js";
 import { parseRgCountOutput } from "../lib/parsers.js";
 import { formatCount, compactCountMap, formatCountCompact } from "../lib/formatters.js";
 import { CountResultSchema } from "../schemas/index.js";
-import { validateRegexPattern } from "../lib/validation.js";
+import { assertSearchSucceeded, validateRegexPattern } from "../lib/validation.js";
 
 /** Registers the `count` tool on the given MCP server. */
 export function registerCountTool(server: McpServer) {
@@ -178,6 +178,7 @@ export function registerCountTool(server: McpServer) {
 
       // rg exits with code 1 when no matches are found — that's not an error
       let data = parseRgCountOutput(result.stdout);
+      assertSearchSucceeded("rg", result, data.files?.length);
 
       // Apply client-side sort if requested
       if (sort && data.files) {

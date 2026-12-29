@@ -11,7 +11,7 @@ import { rgCmd, resolveSearchTarget } from "../lib/search-runner.js";
 import { parseRgJsonOutput } from "../lib/parsers.js";
 import { formatSearch, compactSearchMap, formatSearchCompact } from "../lib/formatters.js";
 import { SearchResultSchema } from "../schemas/index.js";
-import { validateRegexPattern } from "../lib/validation.js";
+import { assertSearchSucceeded, validateRegexPattern } from "../lib/validation.js";
 
 /** Registers the `search` tool on the given MCP server. */
 export function registerSearchTool(server: McpServer) {
@@ -182,6 +182,7 @@ export function registerSearchTool(server: McpServer) {
 
       // rg exits with code 1 when no matches are found — that's not an error
       const data = parseRgJsonOutput(result.stdout, maxResults ?? 1000);
+      assertSearchSucceeded("rg", result, data.matches?.length);
       const rawOutput = (result.stdout + "\n" + result.stderr).trim();
 
       return compactDualOutput(

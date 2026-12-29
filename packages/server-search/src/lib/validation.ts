@@ -1,3 +1,5 @@
+import type { RunResult } from "@paretools/shared";
+
 /**
  * Pre-validates a regex pattern before passing it to ripgrep or fd.
  *
@@ -20,5 +22,20 @@ export function validateRegexPattern(pattern: string): void {
       `Invalid regex pattern: "${pattern}". ${message}. ` +
         `If you intended a literal search, set fixedStrings: true.`,
     );
+  }
+}
+
+/**
+ * Throws when rg or fd failed and returned nothing, so an invalid argument or a
+ * missing path isn't reported as "no matches". Partial results are kept: both
+ * tools also exit non-zero when they skip a single unreadable file.
+ *
+ * rg exits 1 for "no matches" and 2 for errors. fd exits 0 for "no matches".
+ */
+export function assertSearchSucceeded(cmd: "rg" | "fd", result: RunResult, resultCount = 0) {
+  const failed = cmd === "rg" ? result.exitCode > 1 : result.exitCode !== 0;
+  const message = result.stderr.trim();
+  if (failed && message && resultCount === 0) {
+    throw new Error(`${cmd} failed: ${message}`);
   }
 }

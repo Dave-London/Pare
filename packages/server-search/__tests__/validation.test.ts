@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateRegexPattern } from "../src/lib/validation.js";
+import { assertSearchSucceeded, validateRegexPattern } from "../src/lib/validation.js";
 
 describe("validateRegexPattern", () => {
   it("accepts valid regex patterns", () => {
@@ -76,5 +76,28 @@ describe("validateRegexPattern", () => {
     expect(() => validateRegexPattern("(?<=@)\\w+\\.\\w+")).not.toThrow();
     expect(() => validateRegexPattern("(?:a|b){2,5}")).not.toThrow();
     expect(() => validateRegexPattern("^(?!.*secret)")).not.toThrow();
+  });
+});
+
+describe("assertSearchSucceeded", () => {
+  const result = (exitCode: number, stderr = "") => ({ exitCode, stdout: "", stderr });
+
+  it("throws the command's own error when it failed without results", () => {
+    expect(() =>
+      assertSearchSucceeded("rg", result(2, "rg: missing: No such file or directory\n"), 0),
+    ).toThrow("rg failed: rg: missing: No such file or directory");
+    expect(() => assertSearchSucceeded("fd", result(1, "[fd error]: bad size"), 0)).toThrow(
+      "fd failed: [fd error]: bad size",
+    );
+  });
+
+  it("accepts a search that simply found nothing", () => {
+    expect(() => assertSearchSucceeded("rg", result(1), 0)).not.toThrow();
+    expect(() => assertSearchSucceeded("fd", result(0), 0)).not.toThrow();
+  });
+
+  it("keeps partial results when some files could not be read", () => {
+    expect(() => assertSearchSucceeded("rg", result(2, "Permission denied"), 3)).not.toThrow();
+    expect(() => assertSearchSucceeded("fd", result(1, "Permission denied"), 3)).not.toThrow();
   });
 });
